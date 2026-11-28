@@ -29,12 +29,15 @@ export const surname = (author) => {
 export const ndlIsbns = (xml) => [...String(xml).matchAll(/<dc:identifier[^>]*ISBN[^>]*>([^<]+)</g)]
   .map((m) => isbn13(m[1])).filter(Boolean);
 
+const DEBUG = process.env.COVERS_DEBUG;
 async function get(url, as = 'text') {
   try {
     const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000) });
+    if (DEBUG) console.error(`  ${res.status} ${res.headers.get('content-type')} ${url}`);
     if (!res.ok) return null;
     return as === 'json' ? await res.json() : as === 'head' ? res : await res.text();
-  } catch {
+  } catch (e) {
+    if (DEBUG) console.error(`  ${e.message} ${url}`);
     return null;
   }
 }
@@ -82,12 +85,15 @@ async function googleThumb(book) {
   return url ? url.replace(/^http:/, 'https:').replace('&edge=curl', '') : '';
 }
 
-export async function addCovers(data, { log = console.log } = {}) {
+// retry: look again for books whose earlier lookup found nothing (image: "").
+export async function addCovers(data, { log = console.log, retry = false } = {}) {
   let changed = 0;
   for (const book of data.items ?? []) {
-    if (book.kind !== 'book' || 'image' in book) continue;
+    const tried = typeof book.image === 'string';
+    if (book.kind !== 'book' || book.image || (tried && !retry)) continue;
     let image = '';
     const isbns = await findIsbns(book);
+    if (DEBUG) console.error(`  isbns ${isbns.join(' ')}`);
     for (const isbn of isbns.slice(0, 4)) {
       image = await coverFor(isbn);
       if (image) { book.isbn ??= isbn; break; }
@@ -103,7 +109,7 @@ export async function addCovers(data, { log = console.log } = {}) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const file = process.argv[2];
   const data = JSON.parse(await readFile(file, 'utf8'));
-  const n = await addCovers(data);
+  const n = await addCovers(data, { retry: process.argv.includes('--retry') });
   if (n) await writeFile(file, `${JSON.stringify(data, null, 2)}\n`);
   console.log(`${n} books looked up`);
 }
