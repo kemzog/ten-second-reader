@@ -102,9 +102,9 @@ function leaf(i) {
   label.append(el('span', 'kicker', BOOKS ? item.label : CATEGORY.toUpperCase()), el('span', 'no-num', String(i + 1).padStart(2, '0')));
   head.append(label, el('time', 'pubdate', BOOKS ? String(item.year ?? '') : stamp(item.published)));
   page.append(head);
-  const image = usableImage(item.image);
+  const image = BOOKS ? item.image : usableImage(item.image);
   if (image) {
-    const fig = el('figure', 'photo');
+    const fig = el('figure', BOOKS ? 'photo cover' : 'photo');
     const img = new Image();
     img.decoding = 'async';
     img.referrerPolicy = 'no-referrer'; // some sites refuse hotlinked images with a foreign referrer

@@ -43,6 +43,7 @@ export function asItem(b) {
     why: b.why,
     link: b.link,
     year: b.year,
+    image: b.image ?? '',
     label: `${KIND[b.kind] ?? 'BOOK'} · ${THEME[b.theme] ?? ''}`.replace(/ · $/, ''),
   };
 }

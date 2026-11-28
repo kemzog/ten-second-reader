@@ -37,3 +37,15 @@ test('asItem labels kind and theme', () => {
   assert.equal(it.source, 'A');
   assert.equal(it.summary, 'g');
 });
+
+test('covers: ISBN and search helpers', async () => {
+  const { isbn13, surname, ndlIsbns } = await import('../scripts/covers.mjs');
+  assert.equal(isbn13('4-8222-5501-6'), '9784822255015');
+  assert.equal(isbn13('978-4-8222-5501-5'), '9784822255015');
+  assert.equal(isbn13('abc'), '');
+  assert.equal(surname('アンドリュー・S・グローブ'), 'グローブ');
+  assert.equal(surname('ロバート・キーガン、リサ・ラスコウ・レイヒー'), 'キーガン');
+  assert.equal(surname('Rob Fitzpatrick'), 'Fitzpatrick');
+  assert.equal(surname('楠木建'), '楠木建');
+  assert.deepEqual(ndlIsbns('<item><dc:identifier xsi:type="dcndl:ISBN">978-4-8222-5501-5</dc:identifier><dc:identifier xsi:type="dcndl:JPNO">1</dc:identifier></item>'), ['9784822255015']);
+});
