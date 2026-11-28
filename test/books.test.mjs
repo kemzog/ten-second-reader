@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { asItem, pick } from '../public/books.js';
+
+const items = ['a', 'b', 'c', 'd', 'e'].map((id, i) => ({ id, title: id, addedAt: i === 4 ? '2026-12-01' : '2026-11-28' }));
+
+test('pick takes newest unshown first, then list order', () => {
+  const [p] = pick(items, {}, '2026-12-02');
+  assert.deepEqual(p.map((i) => i.id), ['e', 'a', 'b']);
+});
+
+test('pick keeps the same picks for the same day', () => {
+  const [, s] = pick(items, {}, '2026-12-02');
+  const [p] = pick(items, s, '2026-12-02');
+  assert.deepEqual(p.map((i) => i.id), ['e', 'a', 'b']);
+});
+
+test('pick rotates: unshown next, then the ones shown longest ago', () => {
+  let [, s] = pick(items, {}, '2026-12-02');
+  let p;
+  [p, s] = pick(items, s, '2026-12-03');
+  assert.deepEqual(p.map((i) => i.id), ['c', 'd', 'a']);
+  [p, s] = pick(items, s, '2026-12-04');
+  assert.deepEqual(p.map((i) => i.id), ['b', 'e', 'a']);
+});
+
+test('pick drops books removed from the list', () => {
+  const [, s] = pick(items, {}, '2026-12-02');
+  const [p, s2] = pick(items.filter((i) => i.id !== 'e'), s, '2026-12-02');
+  assert.deepEqual(p.map((i) => i.id), ['a', 'b']);
+  assert.equal('e' in s2.shown, false);
+});
+
+test('asItem labels kind and theme', () => {
+  const it = asItem({ id: 'x', kind: 'paper', theme: 'design', title: 't', author: 'A', gist: 'g', why: 'w', link: 'l', year: 1999 });
+  assert.equal(it.label, 'PAPER · デザイン');
+  assert.equal(it.source, 'A');
+  assert.equal(it.summary, 'g');
+});

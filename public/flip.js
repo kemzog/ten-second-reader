@@ -1,14 +1,18 @@
 // Page-flip reader: one article per page, swipe right to turn the page like a magazine.
 // Shares data, token, read state and history with the list pages (app.js); only the UI differs.
 import {
-  flush, getExcluded, getSeen, getToken, logEvent, markSeen, pendingCount, pullExcluded, pullSeen, readItems,
+  flush, getExcluded, getSeen, getToken, logEvent, markSeen, pendingCount, pullExcluded, pullSeen, readData, readItems,
   setToken,
 } from './sync.js';
+import { asItem, pick } from './books.js';
 import { claudeUrl } from './claude.js';
 import { cleanTitle, splitSource, tidySummary, usableImage, phrases } from './images.js';
 
 const CATEGORY = document.body.dataset.category;
 const ITEMS_KEY = `items:${CATEGORY}`;
+// /books/ shows a few curated books and papers a day instead of feed articles.
+const BOOKS = CATEGORY === 'books';
+const PICKS_KEY = 'books-picks';
 const GOOD_KEY = 'good';
 const COMMIT = 0.28; // fraction of the width past which a released drag turns the page
 const FLICK = 0.45; // px/ms; a fast flick turns the page however short
@@ -68,11 +72,16 @@ function leaf(i) {
   if (!item) {
     l.classList.add('end');
     l.append(el('p', 'end-mark', '✓'), el('p', 'end-title', '完了'),
-      el('p', 'end-sub', pages.length ? `${pages.length}本めくりました。新しい記事はまた後で。` : '新しい記事はまだありません。'));
-    const again = el('button', 'again', '新着を確認');
-    again.type = 'button';
-    again.addEventListener('click', () => location.reload());
-    l.append(again, el('div', 'shade'));
+      el('p', 'end-sub', BOOKS
+        ? (pages.length ? `今日の${pages.length}本はここまで。続きはまた明日。` : 'おすすめはまだありません。')
+        : (pages.length ? `${pages.length}本めくりました。新しい記事はまた後で。` : '新しい記事はまだありません。')));
+    if (!BOOKS) {
+      const again = el('button', 'again', '新着を確認');
+      again.type = 'button';
+      again.addEventListener('click', () => location.reload());
+      l.append(again);
+    }
+    l.append(el('div', 'shade'));
     return l;
   }
   const { name, topic } = splitSource(item.source);
@@ -90,8 +99,8 @@ function leaf(i) {
   // the date on the right, a rule beneath.
   const head = el('div', 'masthead');
   const label = el('div', 'label');
-  label.append(el('span', 'kicker', CATEGORY.toUpperCase()), el('span', 'no-num', String(i + 1).padStart(2, '0')));
-  head.append(label, el('time', 'pubdate', stamp(item.published)));
+  label.append(el('span', 'kicker', BOOKS ? item.label : CATEGORY.toUpperCase()), el('span', 'no-num', String(i + 1).padStart(2, '0')));
+  head.append(label, el('time', 'pubdate', BOOKS ? String(item.year ?? '') : stamp(item.published)));
   page.append(head);
   const image = usableImage(item.image);
   if (image) {
@@ -117,8 +126,10 @@ function leaf(i) {
   byline.append(el('span', 'source', name));
   if (topic) byline.append(el('span', 'topic', topic));
   // 『』 only on short Japanese titles that carry no brackets of their own.
-  const title = cleanTitle(item.title, name);
-  const quoted = /[\u3040-\u30ff\u4e00-\u9fff]/.test(title) && title.length <= 24 && !/[「」『』【】]/.test(title);
+  const title = BOOKS ? item.title : cleanTitle(item.title, name);
+  const japanese = /[\u3040-\u30ff\u4e00-\u9fff]/.test(title);
+  // a Japanese book title always takes 『』, as in print
+  const quoted = BOOKS ? japanese && item.kind === 'book' : japanese && title.length <= 24 && !/[「」『』【】]/.test(title);
   const head1 = el('h1', 'headline');
   // wrap only between phrases (Safari has no word-break: auto-phrase)
   phrases(quoted ? `『${title}』` : title).forEach((p, n) => {
@@ -126,8 +137,9 @@ function leaf(i) {
     head1.append(p);
   });
   body.append(byline, head1);
-  const dek = tidySummary(item.summary);
+  const dek = BOOKS ? item.summary : tidySummary(item.summary);
   if (dek) body.append(el('span', 'rule'), el('p', 'dek', dek));
+  if (BOOKS && item.why) body.append(el('p', 'why', item.why));
   page.append(body);
   const like = el('button', 'good');
   like.type = 'button';
@@ -265,7 +277,7 @@ const canTurn = (dir) => (dir > 0 ? idx < pages.length : idx > 0);
 
 // Reads are sent in small batches so flipping fast does not mean one commit per page.
 function markTurned(item) {
-  if (!item) return;
+  if (!item || BOOKS) return; // books are rotated by day, not marked read
   turned.add(item.id);
   if (turned.size >= 5 || idx + 1 >= pages.length) sendTurned();
 }
@@ -405,7 +417,44 @@ function message(text) {
   $('progress').textContent = '';
 }
 
+async function loadBooks() {
+  let state = {};
+  try {
+    state = JSON.parse(localStorage.getItem(PICKS_KEY)) ?? {};
+  } catch {}
+  let list = null;
+  try {
+    list = JSON.parse(localStorage.getItem(ITEMS_KEY));
+  } catch {}
+  try {
+    list = await readData('books.json');
+    try {
+      localStorage.setItem(ITEMS_KEY, JSON.stringify(list));
+    } catch {}
+  } catch (e) {
+    if (!list) {
+      message(/: (401|403|404)$/.test(e.message)
+        ? `読み込めませんでした（${e.message}）。⚙︎ のトークンを確認してください`
+        : '読み込めませんでした');
+      return;
+    }
+  }
+  const [picks, next] = pick(list.items ?? [], state);
+  try {
+    localStorage.setItem(PICKS_KEY, JSON.stringify(next));
+  } catch {}
+  const ids = picks.map((p) => p.id).join();
+  $('updated').textContent = '今日のおすすめ';
+  // same picks as on screen: leave the reader where they are
+  if (ids === pages.map((p) => p.id).join()) return;
+  pages = picks.map(asItem);
+  idx = 0;
+  build();
+  flush().catch(() => {});
+}
+
 async function load(force) {
+  if (getToken() && BOOKS) return loadBooks();
   if (!getToken()) {
     message('⚙︎ からGitHubトークンを設定すると記事が表示されます');
     return;

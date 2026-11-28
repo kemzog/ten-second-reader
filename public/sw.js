@@ -1,5 +1,5 @@
-const CACHE = 'tsr-v31';
-const SHELL = ['style.css', 'app.js', 'sync.js', 'claude.js', 'flip.js', 'flip.css', 'images.js', 'icon.svg'];
+const CACHE = 'tsr-v32';
+const SHELL = ['style.css', 'app.js', 'sync.js', 'claude.js', 'flip.js', 'flip.css', 'images.js', 'books.js', 'icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
