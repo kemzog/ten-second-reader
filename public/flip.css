@@ -215,6 +215,13 @@ body {
   color: var(--ink-dek);
   margin: 0;
 }
+.why {
+  font-size: calc(12.5px * var(--fit, 1));
+  line-height: 1.7;
+  color: var(--ink-soft);
+  margin: 10px 0 0;
+}
+.why::before { content: "あなたに — "; font-weight: 600; letter-spacing: .04em; }
 .byline {
   display: flex;
   align-items: baseline;

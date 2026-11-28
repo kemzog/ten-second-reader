@@ -195,6 +195,13 @@ export async function readItems(path) {
   return res.json();
 }
 
+// Read a JSON file kept on the data repo's main branch, e.g. "books.json".
+export async function readData(path) {
+  const res = await gh(path, { headers: { accept: 'application/vnd.github.raw' } });
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json();
+}
+
 // Pull excluded feeds set from another device. Local unsent changes win.
 export async function pullExcluded() {
   if (!getToken() || read(EXCLUDED_DIRTY_KEY, false)) return false;
