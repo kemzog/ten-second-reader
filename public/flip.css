@@ -232,6 +232,19 @@ body {
 .byline .source { font-weight: 700; color: hsl(var(--hue) 45% var(--kicker-l)); letter-spacing: .04em; }
 .byline .topic { color: var(--ink-soft); font-size: .92em; }
 .photo.small img { max-height: min(18vh, 160px); }
+/* a book cover is shown as the object itself: whole, in its own colours, lying on the page */
+.photo.cover { background: none; overflow: visible; margin-top: 22px; }
+.photo.cover img {
+  width: auto;
+  height: min(30vh, 260px);
+  max-width: 60%;
+  aspect-ratio: auto;
+  object-fit: contain;
+  filter: none;
+  mix-blend-mode: normal;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .18), 0 8px 18px -6px rgb(0 0 0 / .28);
+}
+.photo.cover.small img { height: min(18vh, 160px); }
 
 /* foot: date bottom-left, actions bottom-right, rule above */
 .foot {

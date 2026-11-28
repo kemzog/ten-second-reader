@@ -1,0 +1,109 @@
+// Finds a cover image for each book in the data repo's books.json that has none yet, and writes it back.
+// Run by the data repo's covers workflow: node app/scripts/covers.mjs data/books.json
+// ISBN: an `isbn` already in the entry, else the National Diet Library search (Japanese editions),
+// else Google Books. Cover: NDL thumbnail, openBD, Google Books, Open Library, first that answers.
+// A book with no cover found gets `image: ""` so it is not looked up again (delete the field to retry).
+import { readFile, writeFile } from 'node:fs/promises';
+
+const UA = { 'user-agent': 'ten-second-reader-covers' };
+
+export const isbn13 = (s) => {
+  const d = String(s ?? '').replace(/[^\dX]/gi, '');
+  if (d.length === 13 && /^97[89]/.test(d)) return d;
+  if (d.length === 10) {
+    const core = `978${d.slice(0, 9)}`;
+    const sum = [...core].reduce((a, c, i) => a + Number(c) * (i % 2 ? 3 : 1), 0);
+    return core + ((10 - (sum % 10)) % 10);
+  }
+  return '';
+};
+
+// The first author's name as a search term: "ベン・ホロウィッツ" -> "ホロウィッツ", "P・F・ドラッカー" -> "ドラッカー".
+export const surname = (author) => {
+  const first = String(author ?? '').split(/[、,]| ほか/)[0].trim();
+  const parts = first.split(/[・･\s]+/).filter(Boolean);
+  return parts.at(-1) ?? '';
+};
+
+// ISBNs in an NDL OpenSearch (RSS) answer, in order.
+export const ndlIsbns = (xml) => [...String(xml).matchAll(/<dc:identifier[^>]*ISBN[^>]*>([^<]+)</g)]
+  .map((m) => isbn13(m[1])).filter(Boolean);
+
+async function get(url, as = 'text') {
+  try {
+    const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    return as === 'json' ? await res.json() : as === 'head' ? res : await res.text();
+  } catch {
+    return null;
+  }
+}
+
+async function findIsbns(book, fetchText = get) {
+  const out = [];
+  if (book.isbn) out.push(isbn13(book.isbn));
+  const q = new URLSearchParams({ title: book.title, creator: surname(book.author), cnt: '5' });
+  const xml = await fetchText(`https://ndlsearch.ndl.go.jp/api/opensearch?${q}`);
+  if (xml) out.push(...ndlIsbns(xml));
+  const g = await fetchText(`https://www.googleapis.com/books/v1/volumes?${new URLSearchParams({
+    q: `intitle:${book.title} inauthor:${surname(book.author)}`, maxResults: '5', printType: 'books',
+  })}`, 'json');
+  for (const v of g?.items ?? []) {
+    for (const id of v.volumeInfo?.industryIdentifiers ?? []) {
+      if (/ISBN/.test(id.type)) out.push(isbn13(id.identifier));
+    }
+  }
+  return [...new Set(out.filter(Boolean))];
+}
+
+// An image URL answers with a real picture (thumbnails for unknown ISBNs come back tiny or as errors).
+async function isPicture(url) {
+  const res = await get(url, 'head');
+  if (!res || !String(res.headers.get('content-type')).startsWith('image')) return false;
+  const buf = await res.arrayBuffer();
+  return buf.byteLength > 2000;
+}
+
+async function coverFor(isbn) {
+  const tries = [
+    `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`,
+    `https://cover.openbd.jp/${isbn}.jpg`,
+    `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
+  ];
+  for (const url of tries) if (await isPicture(url)) return url.replace('?default=false', '');
+  return '';
+}
+
+async function googleThumb(book) {
+  const g = await get(`https://www.googleapis.com/books/v1/volumes?${new URLSearchParams({
+    q: `intitle:${book.title} inauthor:${surname(book.author)}`, maxResults: '1',
+  })}`, 'json');
+  const url = g?.items?.[0]?.volumeInfo?.imageLinks?.thumbnail;
+  return url ? url.replace(/^http:/, 'https:').replace('&edge=curl', '') : '';
+}
+
+export async function addCovers(data, { log = console.log } = {}) {
+  let changed = 0;
+  for (const book of data.items ?? []) {
+    if (book.kind !== 'book' || 'image' in book) continue;
+    let image = '';
+    const isbns = await findIsbns(book);
+    for (const isbn of isbns.slice(0, 4)) {
+      image = await coverFor(isbn);
+      if (image) { book.isbn ??= isbn; break; }
+    }
+    image ||= await googleThumb(book);
+    book.image = image;
+    changed++;
+    log(`${image ? '✓' : '–'} ${book.title}${image ? ` ${image}` : ''}`);
+  }
+  return changed;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const file = process.argv[2];
+  const data = JSON.parse(await readFile(file, 'utf8'));
+  const n = await addCovers(data);
+  if (n) await writeFile(file, `${JSON.stringify(data, null, 2)}\n`);
+  console.log(`${n} books looked up`);
+}
