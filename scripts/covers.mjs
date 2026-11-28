@@ -18,6 +18,14 @@ export const isbn13 = (s) => {
   return '';
 };
 
+export const isbn10 = (isbn) => {
+  const d = isbn13(isbn);
+  if (!d.startsWith('978')) return '';
+  const core = d.slice(3, 12);
+  const c = (11 - ([...core].reduce((a, ch, i) => a + Number(ch) * (10 - i), 0) % 11)) % 11;
+  return core + (c === 10 ? 'X' : String(c));
+};
+
 // The first author's name as a search term: "ベン・ホロウィッツ" -> "ホロウィッツ", "P・F・ドラッカー" -> "ドラッカー".
 export const surname = (author) => {
   const first = String(author ?? '').split(/[、,]| ほか/)[0].trim();
@@ -48,6 +56,11 @@ async function findIsbns(book, fetchText = get) {
   const q = new URLSearchParams({ title: book.title, creator: surname(book.author), cnt: '5' });
   const xml = await fetchText(`https://ndlsearch.ndl.go.jp/api/opensearch?${q}`);
   if (xml) out.push(...ndlIsbns(xml));
+  if (!out.length) {
+    // the catalogue may spell the author differently; the title alone, first hits only
+    const xml2 = await fetchText(`https://ndlsearch.ndl.go.jp/api/opensearch?${new URLSearchParams({ title: book.title, cnt: '3' })}`);
+    if (xml2) out.push(...ndlIsbns(xml2).slice(0, 2));
+  }
   const g = await fetchText(`https://www.googleapis.com/books/v1/volumes?${new URLSearchParams({
     q: `intitle:${book.title} inauthor:${surname(book.author)}`, maxResults: '5', printType: 'books',
   })}`, 'json');
@@ -70,9 +83,11 @@ async function isPicture(url) {
 async function coverFor(isbn) {
   const tries = [
     `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`,
+    `https://www.hanmoto.com/bd/img/${isbn}.jpg`,
     `https://cover.openbd.jp/${isbn}.jpg`,
+    isbn10(isbn) && `https://images-na.ssl-images-amazon.com/images/P/${isbn10(isbn)}.09.LZZZZZZZ.jpg`,
     `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
-  ];
+  ].filter(Boolean);
   for (const url of tries) if (await isPicture(url)) return url.replace('?default=false', '');
   return '';
 }
