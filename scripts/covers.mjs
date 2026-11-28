@@ -18,6 +18,14 @@ export const isbn13 = (s) => {
   return '';
 };
 
+export const isbn10 = (isbn) => {
+  const d = isbn13(isbn);
+  if (!d.startsWith('978')) return '';
+  const core = d.slice(3, 12);
+  const c = (11 - ([...core].reduce((a, ch, i) => a + Number(ch) * (10 - i), 0) % 11)) % 11;
+  return core + (c === 10 ? 'X' : String(c));
+};
+
 // The first author's name as a search term: "ベン・ホロウィッツ" -> "ホロウィッツ", "P・F・ドラッカー" -> "ドラッカー".
 export const surname = (author) => {
   const first = String(author ?? '').split(/[、,]| ほか/)[0].trim();
@@ -29,12 +37,15 @@ export const surname = (author) => {
 export const ndlIsbns = (xml) => [...String(xml).matchAll(/<dc:identifier[^>]*ISBN[^>]*>([^<]+)</g)]
   .map((m) => isbn13(m[1])).filter(Boolean);
 
+const DEBUG = process.env.COVERS_DEBUG;
 async function get(url, as = 'text') {
   try {
     const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000) });
+    if (DEBUG) console.error(`  ${res.status} ${res.headers.get('content-type')} ${url}`);
     if (!res.ok) return null;
     return as === 'json' ? await res.json() : as === 'head' ? res : await res.text();
-  } catch {
+  } catch (e) {
+    if (DEBUG) console.error(`  ${e.message} ${url}`);
     return null;
   }
 }
@@ -45,6 +56,11 @@ async function findIsbns(book, fetchText = get) {
   const q = new URLSearchParams({ title: book.title, creator: surname(book.author), cnt: '5' });
   const xml = await fetchText(`https://ndlsearch.ndl.go.jp/api/opensearch?${q}`);
   if (xml) out.push(...ndlIsbns(xml));
+  if (!out.length) {
+    // the catalogue may spell the author differently; the title alone, first hits only
+    const xml2 = await fetchText(`https://ndlsearch.ndl.go.jp/api/opensearch?${new URLSearchParams({ title: book.title, cnt: '3' })}`);
+    if (xml2) out.push(...ndlIsbns(xml2).slice(0, 2));
+  }
   const g = await fetchText(`https://www.googleapis.com/books/v1/volumes?${new URLSearchParams({
     q: `intitle:${book.title} inauthor:${surname(book.author)}`, maxResults: '5', printType: 'books',
   })}`, 'json');
@@ -67,9 +83,11 @@ async function isPicture(url) {
 async function coverFor(isbn) {
   const tries = [
     `https://ndlsearch.ndl.go.jp/thumbnail/${isbn}.jpg`,
+    `https://www.hanmoto.com/bd/img/${isbn}.jpg`,
     `https://cover.openbd.jp/${isbn}.jpg`,
+    isbn10(isbn) && `https://images-na.ssl-images-amazon.com/images/P/${isbn10(isbn)}.09.LZZZZZZZ.jpg`,
     `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
-  ];
+  ].filter(Boolean);
   for (const url of tries) if (await isPicture(url)) return url.replace('?default=false', '');
   return '';
 }
@@ -82,12 +100,15 @@ async function googleThumb(book) {
   return url ? url.replace(/^http:/, 'https:').replace('&edge=curl', '') : '';
 }
 
-export async function addCovers(data, { log = console.log } = {}) {
+// retry: look again for books whose earlier lookup found nothing (image: "").
+export async function addCovers(data, { log = console.log, retry = false } = {}) {
   let changed = 0;
   for (const book of data.items ?? []) {
-    if (book.kind !== 'book' || 'image' in book) continue;
+    const tried = typeof book.image === 'string';
+    if (book.kind !== 'book' || book.image || (tried && !retry)) continue;
     let image = '';
     const isbns = await findIsbns(book);
+    if (DEBUG) console.error(`  isbns ${isbns.join(' ')}`);
     for (const isbn of isbns.slice(0, 4)) {
       image = await coverFor(isbn);
       if (image) { book.isbn ??= isbn; break; }
@@ -103,7 +124,7 @@ export async function addCovers(data, { log = console.log } = {}) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const file = process.argv[2];
   const data = JSON.parse(await readFile(file, 'utf8'));
-  const n = await addCovers(data);
+  const n = await addCovers(data, { retry: process.argv.includes('--retry') });
   if (n) await writeFile(file, `${JSON.stringify(data, null, 2)}\n`);
   console.log(`${n} books looked up`);
 }

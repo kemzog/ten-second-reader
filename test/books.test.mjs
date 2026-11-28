@@ -39,10 +39,12 @@ test('asItem labels kind and theme', () => {
 });
 
 test('covers: ISBN and search helpers', async () => {
-  const { isbn13, surname, ndlIsbns } = await import('../scripts/covers.mjs');
-  assert.equal(isbn13('4-8222-5501-6'), '9784822255015');
+  const { isbn10, isbn13, surname, ndlIsbns } = await import('../scripts/covers.mjs');
+  assert.equal(isbn13('4-8222-5501-8'), '9784822255015');
   assert.equal(isbn13('978-4-8222-5501-5'), '9784822255015');
   assert.equal(isbn13('abc'), '');
+  assert.equal(isbn10('9784822255015'), '4822255018');
+  assert.equal(isbn10('9780306406157'), '0306406152');
   assert.equal(surname('アンドリュー・S・グローブ'), 'グローブ');
   assert.equal(surname('ロバート・キーガン、リサ・ラスコウ・レイヒー'), 'キーガン');
   assert.equal(surname('Rob Fitzpatrick'), 'Fitzpatrick');
