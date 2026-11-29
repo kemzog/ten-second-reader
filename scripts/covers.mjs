@@ -120,12 +120,16 @@ export async function addDescriptions(data, { log = console.log, retry = false }
   let changed = 0;
   for (const book of data.items ?? []) {
     const tried = typeof book.description === 'string';
-    if (book.kind !== 'book' || !book.isbn || book.description || (tried && !retry)) continue;
+    if (book.kind !== 'book' || !book.isbn || (book.description && !retry) || (tried && !retry)) continue;
     const html = await get(`https://www.hanmoto.com/bd/isbn/${book.isbn}`);
     book.description = html ? pageDescription(html) : '';
     changed++;
     log(`${book.description ? '✓' : '–'} ${book.title} ${book.description.slice(0, 60)}`);
-    if (DEBUG && html) console.error(html.match(/<meta[^>]*description[^>]*>/gi)?.join('\n') ?? '(no meta description)');
+    if (DEBUG && html) {
+      const i = html.indexOf('紹介');
+      const j = html.indexOf('紹介', i + 1);
+      console.error(JSON.stringify(html.slice(Math.max(j - 300, 0), j + 900)));
+    }
   }
   return changed;
 }
