@@ -101,6 +101,35 @@ async function googleThumb(book) {
 }
 
 // retry: look again for books whose earlier lookup found nothing (image: "").
+// The publisher's own blurb for a book (the text bookshops show), from its 版元ドットコム page.
+export function pageDescription(html) {
+  const m = String(html).match(/<meta[^>]+(?:property|name)=["'](?:og:description|description)["'][^>]*content=["']([^"']*)["']/i)
+    ?? String(html).match(/<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["'](?:og:description|description)["']/i);
+  if (!m) return '';
+  const text = m[1]
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // a generic site description is not the book's
+  return /版元ドットコム/.test(text) && text.length < 80 ? '' : text;
+}
+
+export async function addDescriptions(data, { log = console.log, retry = false } = {}) {
+  let changed = 0;
+  for (const book of data.items ?? []) {
+    const tried = typeof book.description === 'string';
+    if (book.kind !== 'book' || !book.isbn || book.description || (tried && !retry)) continue;
+    const html = await get(`https://www.hanmoto.com/bd/isbn/${book.isbn}`);
+    book.description = html ? pageDescription(html) : '';
+    changed++;
+    log(`${book.description ? '✓' : '–'} ${book.title} ${book.description.slice(0, 60)}`);
+    if (DEBUG && html) console.error(html.match(/<meta[^>]*description[^>]*>/gi)?.join('\n') ?? '(no meta description)');
+  }
+  return changed;
+}
+
 export async function addCovers(data, { log = console.log, retry = false } = {}) {
   let changed = 0;
   for (const book of data.items ?? []) {
@@ -124,7 +153,8 @@ export async function addCovers(data, { log = console.log, retry = false } = {})
 if (import.meta.url === `file://${process.argv[1]}`) {
   const file = process.argv[2];
   const data = JSON.parse(await readFile(file, 'utf8'));
-  const n = await addCovers(data, { retry: process.argv.includes('--retry') });
+  const retry = process.argv.includes('--retry');
+  const n = (await addCovers(data, { retry })) + (await addDescriptions(data, { retry }));
   if (n) await writeFile(file, `${JSON.stringify(data, null, 2)}\n`);
-  console.log(`${n} books looked up`);
+  console.log(`${n} lookups`);
 }

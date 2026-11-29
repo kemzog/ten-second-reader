@@ -51,3 +51,11 @@ test('covers: ISBN and search helpers', async () => {
   assert.equal(surname('楠木建'), '楠木建');
   assert.deepEqual(ndlIsbns('<item><dc:identifier xsi:type="dcndl:ISBN">978-4-8222-5501-5</dc:identifier><dc:identifier xsi:type="dcndl:JPNO">1</dc:identifier></item>'), ['9784822255015']);
 });
+
+test('covers: publisher blurb from a book page', async () => {
+  const { pageDescription } = await import('../scripts/covers.mjs');
+  assert.equal(pageDescription('<meta property="og:description" content="成果を&quot;てこ&quot;で上げる。&#12354;">'), '成果を"てこ"で上げる。あ');
+  assert.equal(pageDescription('<meta content="本の紹介" name="description">'), '本の紹介');
+  assert.equal(pageDescription('<meta name="description" content="版元ドットコムは出版社の書誌情報サイト">'), '');
+  assert.equal(pageDescription('<p>none</p>'), '');
+});
