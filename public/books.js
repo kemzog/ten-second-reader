@@ -32,6 +32,23 @@ export function pick(items, state = {}, day = localDay(), n = PER_DAY) {
   return [picks, { day, ids: picks.map((p) => p.id), shown }];
 }
 
+// The book's description as shown on the page: the publisher's blurb without its sales lines
+// (prizes, sales figures, endorsements), a few sentences long, cut at a sentence end.
+const PROMO = /(絶賛|推薦|受賞|万部|\d刷|大賞|ベスト\d|第\d位|復刊|最新刊|新装版|待望|ロングセラー|ベストセラー|引用：)/;
+export function blurb(text, max = 240) {
+  const paras = String(text ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const keep = paras.filter((p) => !(PROMO.test(p) && p.length < 90) && !/^[＜<【■★]/.test(p) && !/^「.*」\s*[―—─]/.test(p));
+  let out = '';
+  for (const p of keep.length ? keep : paras) {
+    out = out ? `${out}\n${p}` : p;
+    if (out.length >= 120) break;
+  }
+  if (out.length <= max) return out;
+  const cut = out.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'));
+  return end > max * 0.4 ? cut.slice(0, end + 1) : `${cut.slice(0, max - 1)}…`;
+}
+
 // The reader's pages are article-shaped; map a book onto that shape.
 export function asItem(b) {
   return {
@@ -39,7 +56,7 @@ export function asItem(b) {
     kind: b.kind,
     source: b.author,
     title: b.title,
-    summary: b.gist,
+    summary: b.description ? blurb(b.description) : b.gist,
     why: b.why,
     link: b.link,
     year: b.year,

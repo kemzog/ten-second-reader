@@ -86,6 +86,7 @@ function leaf(i) {
   }
   const { name, topic } = splitSource(item.source);
   l.style.setProperty('--hue', hue(name));
+  if (BOOKS) l.classList.add('book');
   const page = el('a', 'page');
   page.href = item.link;
   page.target = '_blank';

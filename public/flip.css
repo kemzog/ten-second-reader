@@ -233,7 +233,9 @@ body {
 .byline .topic { color: var(--ink-soft); font-size: .92em; }
 .photo.small img { max-height: min(18vh, 160px); }
 /* a book cover is shown as the object itself: whole, in its own colours, lying on the page */
-.photo.cover { background: none; overflow: visible; margin-top: 22px; }
+/* a book's description keeps its paragraphs */
+.book .dek { white-space: pre-line; }
+.photo.cover { background: none; overflow: visible; margin-top: 22px; display: flex; justify-content: center; }
 .photo.cover img {
   width: auto;
   height: min(30vh, 260px);

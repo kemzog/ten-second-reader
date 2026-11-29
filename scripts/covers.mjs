@@ -101,35 +101,29 @@ async function googleThumb(book) {
 }
 
 // retry: look again for books whose earlier lookup found nothing (image: "").
-// The publisher's own blurb for a book (the text bookshops show), from its 版元ドットコム page.
+const decode = (t) => t
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+  .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+
+// The publisher's own blurb for a book (the 紹介 bookshops show), from its 版元ドットコム page:
+// paragraphs kept as blank-line breaks, tags dropped.
 export function pageDescription(html) {
-  const m = String(html).match(/<meta[^>]+(?:property|name)=["'](?:og:description|description)["'][^>]*content=["']([^"']*)["']/i)
-    ?? String(html).match(/<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["'](?:og:description|description)["']/i);
+  const m = String(html).match(/<p[^>]*itemprop=["']description["'][^>]*>([\s\S]*?)<\/p>/i);
   if (!m) return '';
-  const text = m[1]
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  // a generic site description is not the book's
-  return /版元ドットコム/.test(text) && text.length < 80 ? '' : text;
+  return decode(m[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))
+    .split(/\n{2,}/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
 }
 
 export async function addDescriptions(data, { log = console.log, retry = false } = {}) {
   let changed = 0;
   for (const book of data.items ?? []) {
     const tried = typeof book.description === 'string';
-    if (book.kind !== 'book' || !book.isbn || (book.description && !retry) || (tried && !retry)) continue;
+    if (book.kind !== 'book' || !book.isbn || book.description || (tried && !retry)) continue;
     const html = await get(`https://www.hanmoto.com/bd/isbn/${book.isbn}`);
     book.description = html ? pageDescription(html) : '';
     changed++;
     log(`${book.description ? '✓' : '–'} ${book.title} ${book.description.slice(0, 60)}`);
-    if (DEBUG && html) {
-      const meta = pageDescription(html);
-      const k = meta ? html.indexOf(meta.slice(0, 15), html.indexOf('</head>')) : -1;
-      console.error(JSON.stringify(k > 0 ? html.slice(k - 400, k + 1500) : (html.match(/<h[1-4][^>]*>[^<]*/g) ?? []).join(' | ')));
-    }
   }
   return changed;
 }
