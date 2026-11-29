@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { asItem, pick } from '../public/books.js';
+import { asItem, blurb, pick } from '../public/books.js';
 
 const items = ['a', 'b', 'c', 'd', 'e'].map((id, i) => ({ id, title: id, addedAt: i === 4 ? '2026-12-01' : '2026-11-28' }));
 
@@ -50,4 +50,20 @@ test('covers: ISBN and search helpers', async () => {
   assert.equal(surname('Rob Fitzpatrick'), 'Fitzpatrick');
   assert.equal(surname('楠木建'), '楠木建');
   assert.deepEqual(ndlIsbns('<item><dc:identifier xsi:type="dcndl:ISBN">978-4-8222-5501-5</dc:identifier><dc:identifier xsi:type="dcndl:JPNO">1</dc:identifier></item>'), ['9784822255015']);
+});
+
+test('covers: publisher blurb from a book page', async () => {
+  const { pageDescription } = await import('../scripts/covers.mjs');
+  const html = '<h2>紹介</h2>\n<p class="book-info-more" itemprop="description" content="短い…">名著の復刊！<br /><br />成果を&quot;てこ&quot;で<b>上げる</b>。<br />続き</p>';
+  assert.equal(pageDescription(html), '名著の復刊！\n\n成果を"てこ"で上げる。 続き');
+  assert.equal(pageDescription('<p>none</p>'), '');
+});
+
+test('blurb drops sales lines and stops at a sentence end', () => {
+  const text = '不朽の名著、待望の復刊！！\n\nインテル元CEOが一字一句書き下した傑作。マネジャーの仕事の基本原理を説く。\n\nタイムマネジメントの方法、ミーティングの進め方、1対1の面談で何を話すか。'.repeat(1);
+  const b = blurb(text, 60);
+  assert.ok(!b.includes('復刊'));
+  assert.ok(b.startsWith('インテル元CEO'));
+  assert.ok(b.endsWith('。'));
+  assert.equal(blurb(''), '');
 });
