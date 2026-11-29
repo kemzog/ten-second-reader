@@ -126,9 +126,9 @@ export async function addDescriptions(data, { log = console.log, retry = false }
     changed++;
     log(`${book.description ? '✓' : '–'} ${book.title} ${book.description.slice(0, 60)}`);
     if (DEBUG && html) {
-      const i = html.indexOf('紹介');
-      const j = html.indexOf('紹介', i + 1);
-      console.error(JSON.stringify(html.slice(Math.max(j - 300, 0), j + 900)));
+      const meta = pageDescription(html);
+      const k = meta ? html.indexOf(meta.slice(0, 15), html.indexOf('</head>')) : -1;
+      console.error(JSON.stringify(k > 0 ? html.slice(k - 400, k + 1500) : (html.match(/<h[1-4][^>]*>[^<]*/g) ?? []).join(' | ')));
     }
   }
   return changed;
