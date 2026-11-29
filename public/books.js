@@ -33,19 +33,24 @@ export function pick(items, state = {}, day = localDay(), n = PER_DAY) {
 }
 
 // The book's description as shown on the page: the publisher's blurb without its sales lines
-// (prizes, sales figures, endorsements), a few sentences long, cut at a sentence end.
-const PROMO = /(絶賛|推薦|受賞|万部|\d刷|大賞|ベスト\d|第\d位|復刊|最新刊|新装版|待望|ロングセラー|ベストセラー|引用：)/;
+// (prizes, sales figures, endorsements, banner lines), a few sentences long, cut at a sentence end.
+const PROMO = /(絶賛|推薦|受賞|万部|\d刷|大賞|ベスト\d|第\d位|復刊|最新刊|新装版|待望|ロングセラー|ベストセラー|必読|必携|話題|引用：|全米|全世界)/;
+const salesLine = (l) => /^[＜<【■★◆●※［\[]/.test(l)
+  || (PROMO.test(l) && l.length < 100)
+  || /^「[^」]*」[!！]*$/.test(l) // an endorsement quote on its own line
+  || /^[―—─-]/.test(l)
+  || (/（[^）]*）$/.test(l) && l.length < 50); // the endorser's name and title
 export function blurb(text, max = 240) {
-  const paras = String(text ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-  const keep = paras.filter((p) => !(PROMO.test(p) && p.length < 90) && !/^[＜<【■★]/.test(p) && !/^「.*」\s*[―—─]/.test(p));
+  const lines = String(text ?? '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const keep = lines.filter((l) => !salesLine(l));
   let out = '';
-  for (const p of keep.length ? keep : paras) {
-    out = out ? `${out}\n${p}` : p;
-    if (out.length >= 120) break;
+  for (const l of keep.length ? keep : lines) {
+    out += l;
+    if (out.length >= 140) break;
   }
   if (out.length <= max) return out;
   const cut = out.slice(0, max);
-  const end = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'));
+  const end = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'), cut.lastIndexOf('!'));
   return end > max * 0.4 ? cut.slice(0, end + 1) : `${cut.slice(0, max - 1)}…`;
 }
 

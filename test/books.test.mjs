@@ -60,9 +60,9 @@ test('covers: publisher blurb from a book page', async () => {
 });
 
 test('blurb drops sales lines and stops at a sentence end', () => {
-  const text = '不朽の名著、待望の復刊！！\n\nインテル元CEOが一字一句書き下した傑作。マネジャーの仕事の基本原理を説く。\n\nタイムマネジメントの方法、ミーティングの進め方、1対1の面談で何を話すか。'.repeat(1);
+  const text = '不朽の名著、待望の復刊！！\n\nインテル元CEOが一字一句書き下した傑作。マネジャーの仕事の基本原理を説く。\n「世界最高の経営書だ」\nベン・ホロウィッツ（投資家）\n\nタイムマネジメントの方法、ミーティングの進め方、1対1の面談で何を話すか。';
   const b = blurb(text, 60);
-  assert.ok(!b.includes('復刊'));
+  assert.ok(!b.includes('復刊') && !b.includes('世界最高'));
   assert.ok(b.startsWith('インテル元CEO'));
   assert.ok(b.endsWith('。'));
   assert.equal(blurb(''), '');
