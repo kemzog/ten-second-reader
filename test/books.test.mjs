@@ -81,3 +81,9 @@ test('arrange: every book with themes taken in turn, then three papers', () => {
   const added = allBooks([...list, { id: 'n', kind: 'book', theme: 'b', addedAt: '2026-12-01' }]);
   assert.equal(added[0].id, 'n');
 });
+
+test('arrange puts books already read behind the unread ones', () => {
+  const list = ['a', 'b', 'c'].map((id) => ({ id, kind: 'book', theme: 't', addedAt: '2026-11-28' }));
+  const [items] = arrange(list, {}, '2026-12-01', { a: '2026-11-30' });
+  assert.deepEqual(items.map((i) => i.id), ['b', 'c', 'a']);
+});

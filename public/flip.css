@@ -276,6 +276,23 @@ body {
 }
 .foot svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .good[aria-pressed="true"] { color: var(--heart); }
+.done[aria-pressed="true"] { color: var(--ink); }
+.done[aria-pressed="true"] svg circle { fill: currentColor; }
+.done[aria-pressed="true"] svg path { stroke: var(--paper); stroke-width: 2; }
+/* a book already read: a small stamp beside the year */
+.read-stamp { display: none; }
+.is-read .read-stamp {
+  display: inline-block;
+  flex: none;
+  white-space: nowrap;
+  margin-left: auto;
+  padding: 2px 6px 1px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 10px;
+  letter-spacing: .12em;
+  color: var(--ink-soft);
+}
 .good[aria-pressed="true"] svg { fill: currentColor; }
 /* one colour on the page (the source name); the actions stay in ink */
 .ask svg circle { fill: currentColor; stroke: none; }

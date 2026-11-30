@@ -46,7 +46,8 @@ export function blurb(text, max = 240) {
   const keep = lines.filter((l) => !salesLine(l));
   let out = '';
   for (const l of keep.length ? keep : lines) {
-    out += l;
+    // lines that end mid-thought (a heading, a list item) get a space before the next one
+    out += out && !/[。！？!?」』）)]$/.test(out) ? ` ${l}` : l;
     if (out.length >= 140) break;
   }
   if (out.length <= max) return out;
@@ -69,10 +70,13 @@ export function allBooks(items) {
   return newest > first ? [...out.filter((b) => b.addedAt === newest), ...out.filter((b) => b.addedAt !== newest)] : out;
 }
 
-// What the page shows: all the books, then today's papers. Returns [items, nextState].
-export function arrange(items, state = {}, day = localDay()) {
+// What the page shows: all the books (ones already read last), then today's papers.
+// Returns [items, nextState].
+export function arrange(items, state = {}, day = localDay(), readIds = {}) {
   const [papers, next] = pick(items.filter((i) => i.kind === 'paper'), state, day);
-  return [[...allBooks(items), ...papers], next];
+  const books = allBooks(items);
+  const unread = books.filter((b) => !readIds[b.id]);
+  return [[...unread, ...books.filter((b) => readIds[b.id]), ...papers], next];
 }
 
 // The reader's pages are article-shaped; map a book onto that shape.
