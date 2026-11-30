@@ -4,7 +4,7 @@ import {
   flush, getExcluded, getSeen, getToken, logEvent, markSeen, pendingCount, pullExcluded, pullSeen, readData, readItems,
   setToken,
 } from './sync.js';
-import { asItem, pick } from './books.js';
+import { arrange, asItem } from './books.js';
 import { claudeUrl } from './claude.js';
 import { cleanTitle, splitSource, tidySummary, usableImage, phrases } from './images.js';
 
@@ -73,7 +73,7 @@ function leaf(i) {
     l.classList.add('end');
     l.append(el('p', 'end-mark', '✓'), el('p', 'end-title', '完了'),
       el('p', 'end-sub', BOOKS
-        ? (pages.length ? `今日の${pages.length}本はここまで。続きはまた明日。` : 'おすすめはまだありません。')
+        ? (pages.length ? `${pages.length}本、おすすめはここまで。論文はまた明日入れ替わります。` : 'おすすめはまだありません。')
         : (pages.length ? `${pages.length}本めくりました。新しい記事はまた後で。` : '新しい記事はまだありません。')));
     if (!BOOKS) {
       const again = el('button', 'again', '新着を確認');
@@ -440,12 +440,12 @@ async function loadBooks() {
       return;
     }
   }
-  const [picks, next] = pick(list.items ?? [], state);
+  const [picks, next] = arrange(list.items ?? [], state);
   try {
     localStorage.setItem(PICKS_KEY, JSON.stringify(next));
   } catch {}
   const ids = picks.map((p) => p.id).join();
-  $('updated').textContent = '今日のおすすめ';
+  $('updated').textContent = 'おすすめ';
   // same picks as on screen: leave the reader where they are
   if (ids === pages.map((p) => p.id).join()) return;
   pages = picks.map(asItem);

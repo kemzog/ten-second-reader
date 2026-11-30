@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { asItem, blurb, pick } from '../public/books.js';
+import { allBooks, arrange, asItem, blurb, pick } from '../public/books.js';
 
 const items = ['a', 'b', 'c', 'd', 'e'].map((id, i) => ({ id, title: id, addedAt: i === 4 ? '2026-12-01' : '2026-11-28' }));
 
@@ -66,4 +66,16 @@ test('blurb drops sales lines and stops at a sentence end', () => {
   assert.ok(b.startsWith('インテル元CEO'));
   assert.ok(b.endsWith('。'));
   assert.equal(blurb(''), '');
+});
+
+test('arrange: every book with themes taken in turn, then three papers', () => {
+  const list = [
+    ...['a1', 'a2', 'a3'].map((id) => ({ id, kind: 'book', theme: 'a', addedAt: '2026-11-28' })),
+    ...['b1', 'b2'].map((id) => ({ id, kind: 'book', theme: 'b', addedAt: '2026-11-28' })),
+    ...['p1', 'p2', 'p3', 'p4'].map((id) => ({ id, kind: 'paper', theme: 'a', addedAt: '2026-11-28' })),
+  ];
+  const [items] = arrange(list, {}, '2026-12-01');
+  assert.deepEqual(items.map((i) => i.id), ['a1', 'b1', 'a2', 'b2', 'a3', 'p1', 'p2', 'p3']);
+  const added = allBooks([...list, { id: 'n', kind: 'book', theme: 'b', addedAt: '2026-12-01' }]);
+  assert.equal(added[0].id, 'n');
 });
