@@ -46,6 +46,32 @@ export function setExcluded(category, source, excluded) {
   logEvent({ type: excluded ? 'exclude' : 'include', category, source });
 }
 
+// --- books already read on /books/: { [bookId]: 'YYYY-MM-DD' } (books-read.json) ---
+// A whole-file write like excluded feeds; local unsent changes win over a pull.
+
+const BOOKS_READ_KEY = 'books-read';
+const BOOKS_READ_DIRTY_KEY = 'books-read-dirty';
+export const getBooksRead = () => read(BOOKS_READ_KEY, {});
+
+export function setBookRead(id, on, day = new Date().toISOString().slice(0, 10)) {
+  const all = getBooksRead();
+  if (on) all[id] = day;
+  else delete all[id];
+  write(BOOKS_READ_KEY, all);
+  write(BOOKS_READ_DIRTY_KEY, true);
+  flush().catch(() => {});
+}
+
+export async function pullBooksRead() {
+  if (!getToken() || read(BOOKS_READ_DIRTY_KEY, false)) return false;
+  const { text } = await getFile('books-read.json');
+  if (text == null) return false;
+  const remote = JSON.parse(text);
+  const changed = JSON.stringify(remote) !== JSON.stringify(getBooksRead());
+  write(BOOKS_READ_KEY, remote);
+  return changed;
+}
+
 // --- read articles: { [itemId]: epochMs } ---
 // Kept for 48h, longer than items live (24h). Devices merge by union, so a read never comes back.
 
@@ -178,6 +204,16 @@ async function doFlush() {
       await update('seen.json', (text) => JSON.stringify(mergeSeen(JSON.parse(text ?? '{}'), seen)) + '\n', 'update read articles');
     } catch (e) {
       write(SEEN_DIRTY_KEY, true);
+      throw e;
+    }
+  }
+  while (read(BOOKS_READ_DIRTY_KEY, false)) {
+    write(BOOKS_READ_DIRTY_KEY, false);
+    const json = JSON.stringify(getBooksRead(), null, 2) + '\n';
+    try {
+      await update('books-read.json', () => json, 'update read books');
+    } catch (e) {
+      write(BOOKS_READ_DIRTY_KEY, true);
       throw e;
     }
   }

@@ -1,8 +1,8 @@
 // Page-flip reader: one article per page, swipe right to turn the page like a magazine.
 // Shares data, token, read state and history with the list pages (app.js); only the UI differs.
 import {
-  flush, getExcluded, getSeen, getToken, logEvent, markSeen, pendingCount, pullExcluded, pullSeen, readData, readItems,
-  setToken,
+  flush, getBooksRead, getExcluded, getSeen, getToken, logEvent, markSeen, pendingCount, pullBooksRead, pullExcluded, pullSeen, readData, readItems,
+  setBookRead, setToken,
 } from './sync.js';
 import { arrange, asItem } from './books.js';
 import { claudeUrl } from './claude.js';
@@ -56,6 +56,7 @@ const event = (type, item) => logEvent({
 });
 
 const HEART = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.1 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.6 3.6 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/></svg>';
 const BUBBLE = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-4.5 3.5v-3.5H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/><circle cx="8.5" cy="11.5" r="1.1"/><circle cx="12" cy="11.5" r="1.1"/><circle cx="15.5" cy="11.5" r="1.1"/></svg>';
 
 function el(tag, cls, text) {
@@ -141,6 +142,10 @@ function leaf(i) {
   const dek = BOOKS ? item.summary : tidySummary(item.summary);
   if (dek) body.append(el('span', 'rule'), el('p', 'dek', dek));
   if (BOOKS && item.why) body.append(el('p', 'why', item.why));
+  if (BOOKS && item.kind === 'book') {
+    l.classList.toggle('is-read', !!getBooksRead()[item.id]);
+    byline.append(el('span', 'read-stamp', '読了'));
+  }
   page.append(body);
   const like = el('button', 'good');
   like.type = 'button';
@@ -158,9 +163,28 @@ function leaf(i) {
   });
   const foot = el('div', 'foot');
   const left = pages.length - i - 1;
-  foot.append(el('span', 'date', left ? `残り${left}本` : '最後の1本'), like, ask);
+  const actions = [like, ask];
+  if (BOOKS && item.kind === 'book') {
+    const done = el('button', 'done');
+    done.type = 'button';
+    done.innerHTML = CHECK;
+    done.setAttribute('aria-label', '読んだ本');
+    done.setAttribute('aria-pressed', String(!!getBooksRead()[item.id]));
+    done.addEventListener('click', () => toggleRead(done, l, item));
+    actions.unshift(done);
+  }
+  foot.append(el('span', 'date', left ? `残り${left}本` : '最後の1本'), ...actions);
   l.append(page, foot, el('div', 'cross l'), el('div', 'cross r'), el('div', 'shade'));
   return l;
+}
+
+// A book already read: stamped on the page now, moved behind the unread ones on the next visit.
+function toggleRead(button, l, item) {
+  const on = !getBooksRead()[item.id];
+  setBookRead(item.id, on);
+  button.setAttribute('aria-pressed', String(on));
+  l.classList.toggle('is-read', on);
+  event(on ? 'book-read' : 'book-unread', item);
 }
 
 function toggleGood(button, item) {
@@ -385,6 +409,7 @@ document.addEventListener('keydown', (e) => {
   else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'k'].includes(e.key)) { e.preventDefault(); turn(-1); }
   else if (e.key === 'Enter') curLeaf.querySelector('.page')?.click();
   else if (e.key === 'l') curLeaf.querySelector('.good')?.click();
+  else if (e.key === 'r') curLeaf.querySelector('.done')?.click();
 });
 let wheelAt = 0;
 book.addEventListener('wheel', (e) => {
@@ -440,7 +465,10 @@ async function loadBooks() {
       return;
     }
   }
-  const [picks, next] = arrange(list.items ?? [], state);
+  try {
+    await pullBooksRead();
+  } catch {}
+  const [picks, next] = arrange(list.items ?? [], state, undefined, getBooksRead());
   try {
     localStorage.setItem(PICKS_KEY, JSON.stringify(next));
   } catch {}
