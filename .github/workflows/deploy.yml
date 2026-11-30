@@ -1,4 +1,7 @@
 # Deploys only the app shell. Articles are fetched by the private data repo's Actions.
+# Build and deploy are separate jobs (as in GitHub's own Pages template): deploying in the same
+# job as the upload sometimes failed with "No artifacts named github-pages were found",
+# because the just-uploaded artifact was not listed yet.
 name: Deploy
 
 on:
@@ -16,11 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,5 +33,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
