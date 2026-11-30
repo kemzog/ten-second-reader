@@ -149,6 +149,18 @@ export async function addCovers(data, { log = console.log, retry = false } = {})
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  if (process.argv.includes('--verify')) {
+    const data = JSON.parse(await readFile(process.argv[2], 'utf8'));
+    for (const b of data.items) {
+      if (b.kind !== 'book' || !b.isbn) continue;
+      const html = await get(`https://www.hanmoto.com/bd/isbn/${b.isbn}`);
+      const t = html?.match(/<title>([^<]*)/)?.[1] ?? '(none)';
+      const q = await get(`https://ndlsearch.ndl.go.jp/api/opensearch?isbn=${b.isbn}`);
+      const n = q?.match(/<item>[\s\S]*?<title>([^<]*)/)?.[1] ?? '(none)';
+      console.log(`VERIFY ${b.title} | ${b.isbn} | hanmoto: ${t.slice(0, 60)} | ndl: ${n}`);
+    }
+    process.exit(0);
+  }
   const file = process.argv[2];
   const data = JSON.parse(await readFile(file, 'utf8'));
   const retry = process.argv.includes('--retry');
