@@ -33,9 +33,17 @@ export const surname = (author) => {
   return parts.at(-1) ?? '';
 };
 
-// ISBNs in an NDL OpenSearch (RSS) answer, in order.
-export const ndlIsbns = (xml) => [...String(xml).matchAll(/<dc:identifier[^>]*ISBN[^>]*>([^<]+)</g)]
-  .map((m) => isbn13(m[1])).filter(Boolean);
+// ISBNs in an NDL OpenSearch (RSS) answer. Records whose title is the book's own title come
+// first, so another book that only mentions it (in a subtitle or series name) is not taken.
+const norm = (t) => String(t).normalize('NFKC').replace(/[\s・:：]/g, '').toLowerCase();
+export const ndlIsbns = (xml, title = '') => {
+  const items = String(xml).split(/<item>/).slice(1).map((it) => ({
+    title: it.match(/<title>([^<]*)/)?.[1] ?? '',
+    isbns: [...it.matchAll(/<dc:identifier[^>]*ISBN[^>]*>([^<]+)</g)].map((m) => isbn13(m[1])).filter(Boolean),
+  }));
+  const own = (i) => (title && norm(i.title).startsWith(norm(title)) ? 0 : 1);
+  return items.sort((a, b) => own(a) - own(b)).flatMap((i) => i.isbns);
+};
 
 const DEBUG = process.env.COVERS_DEBUG;
 async function get(url, as = 'text') {
@@ -55,11 +63,11 @@ async function findIsbns(book, fetchText = get) {
   if (book.isbn) out.push(isbn13(book.isbn));
   const q = new URLSearchParams({ title: book.title, creator: surname(book.author), cnt: '5' });
   const xml = await fetchText(`https://ndlsearch.ndl.go.jp/api/opensearch?${q}`);
-  if (xml) out.push(...ndlIsbns(xml));
+  if (xml) out.push(...ndlIsbns(xml, book.title));
   if (!out.length) {
     // the catalogue may spell the author differently; the title alone, first hits only
     const xml2 = await fetchText(`https://ndlsearch.ndl.go.jp/api/opensearch?${new URLSearchParams({ title: book.title, cnt: '3' })}`);
-    if (xml2) out.push(...ndlIsbns(xml2).slice(0, 2));
+    if (xml2) out.push(...ndlIsbns(xml2, book.title).slice(0, 2));
   }
   const g = await fetchText(`https://www.googleapis.com/books/v1/volumes?${new URLSearchParams({
     q: `intitle:${book.title} inauthor:${surname(book.author)}`, maxResults: '5', printType: 'books',

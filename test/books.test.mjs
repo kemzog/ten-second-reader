@@ -49,6 +49,8 @@ test('covers: ISBN and search helpers', async () => {
   assert.equal(surname('ロバート・キーガン、リサ・ラスコウ・レイヒー'), 'キーガン');
   assert.equal(surname('Rob Fitzpatrick'), 'Fitzpatrick');
   assert.equal(surname('楠木建'), '楠木建');
+  const xml = '<item><title>コーポレート・エクスプローラー</title><dc:identifier xsi:type="dcndl:ISBN">978-4-86276-329-7</dc:identifier></item><item><title>両利きの経営</title><dc:identifier xsi:type="dcndl:ISBN">9784492534076</dc:identifier></item>';
+  assert.deepEqual(ndlIsbns(xml, '両利きの経営'), ['9784492534076', '9784862763297']);
   assert.deepEqual(ndlIsbns('<item><dc:identifier xsi:type="dcndl:ISBN">978-4-8222-5501-5</dc:identifier><dc:identifier xsi:type="dcndl:JPNO">1</dc:identifier></item>'), ['9784822255015']);
 });
 
