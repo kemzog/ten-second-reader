@@ -1,4 +1,5 @@
-// Books & papers: a few picks a day from the curated list in the data repo (books.json),
+// Books & papers from the curated list in the data repo (books.json): every recommended book
+// (about 30) each visit, followed by a few papers a day,
 // so the page stays a 10-second read. Pure functions here; flip.js renders them.
 export const PER_DAY = 3;
 
@@ -52,6 +53,26 @@ export function blurb(text, max = 240) {
   const cut = out.slice(0, max);
   const end = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'), cut.lastIndexOf('!'));
   return end > max * 0.4 ? cut.slice(0, end + 1) : `${cut.slice(0, max - 1)}…`;
+}
+
+// Every book, newest additions first, then the themes taken in turn so neighbouring pages differ.
+export function allBooks(items) {
+  const books = items.filter((i) => i.kind !== 'paper');
+  const byTheme = new Map();
+  for (const b of books) (byTheme.get(b.theme) ?? byTheme.set(b.theme, []).get(b.theme)).push(b);
+  const queues = [...byTheme.values()].map((q) => q.slice().sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? '')));
+  const out = [];
+  while (queues.some((q) => q.length)) for (const q of queues) if (q.length) out.push(q.shift());
+  const newest = out.reduce((m, b) => (b.addedAt ?? '') > m ? b.addedAt : m, '');
+  // books added after the first batch go to the front
+  const first = books.reduce((m, b) => (!m || (b.addedAt ?? '') < m ? b.addedAt ?? '' : m), '');
+  return newest > first ? [...out.filter((b) => b.addedAt === newest), ...out.filter((b) => b.addedAt !== newest)] : out;
+}
+
+// What the page shows: all the books, then today's papers. Returns [items, nextState].
+export function arrange(items, state = {}, day = localDay()) {
+  const [papers, next] = pick(items.filter((i) => i.kind === 'paper'), state, day);
+  return [[...allBooks(items), ...papers], next];
 }
 
 // The reader's pages are article-shaped; map a book onto that shape.
