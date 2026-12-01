@@ -29,7 +29,7 @@ const write = (key, value) => {
 
 export const getToken = () => read(TOKEN_KEY, '');
 export const setToken = (t) => write(TOKEN_KEY, t.trim());
-export const pendingCount = () => read(OUTBOX_KEY, []).length;
+export const pendingCount = () => read(OUTBOX_KEY, []).length + Object.keys(read('books-read-pending', {})).length;
 
 // --- excluded feeds: { [category]: [sourceName, ...] } ---
 
@@ -47,29 +47,63 @@ export function setExcluded(category, source, excluded) {
 }
 
 // --- books already read on /books/: { [bookId]: 'YYYY-MM-DD' } (books-read.json) ---
-// A whole-file write like excluded feeds; local unsent changes win over a pull.
+// Each device keeps its own unsent marks ({ [bookId]: date | null }, null = unmarked) and merges
+// them into the shared file, so a mark made on one device is never overwritten by another, and
+// a device with unsent marks still sees the others' marks.
 
 const BOOKS_READ_KEY = 'books-read';
-const BOOKS_READ_DIRTY_KEY = 'books-read-dirty';
+const BOOKS_READ_PENDING_KEY = 'books-read-pending';
 export const getBooksRead = () => read(BOOKS_READ_KEY, {});
 
+// Before marks were kept per device, a device with unsent marks only had a "dirty" flag:
+// send all its marks once.
+if (read('books-read-dirty', false)) {
+  const marks = { ...read(BOOKS_READ_KEY, {}), ...read(BOOKS_READ_PENDING_KEY, {}) };
+  write(BOOKS_READ_PENDING_KEY, marks);
+  try {
+    localStorage.removeItem('books-read-dirty');
+  } catch {}
+}
+
+export function applyMarks(base, marks) {
+  const out = { ...base };
+  for (const [id, day] of Object.entries(marks)) {
+    if (day) out[id] = day;
+    else delete out[id];
+  }
+  return out;
+}
+
 export function setBookRead(id, on, day = new Date().toISOString().slice(0, 10)) {
-  const all = getBooksRead();
-  if (on) all[id] = day;
-  else delete all[id];
-  write(BOOKS_READ_KEY, all);
-  write(BOOKS_READ_DIRTY_KEY, true);
+  const pending = { ...read(BOOKS_READ_PENDING_KEY, {}), [id]: on ? day : null };
+  write(BOOKS_READ_PENDING_KEY, pending);
+  write(BOOKS_READ_KEY, applyMarks(getBooksRead(), { [id]: on ? day : null }));
   flush().catch(() => {});
 }
 
+// Pull marks made on other devices. Returns true when what this device shows changed.
 export async function pullBooksRead() {
-  if (!getToken() || read(BOOKS_READ_DIRTY_KEY, false)) return false;
+  if (!getToken()) return false;
   const { text } = await getFile('books-read.json');
-  if (text == null) return false;
-  const remote = JSON.parse(text);
-  const changed = JSON.stringify(remote) !== JSON.stringify(getBooksRead());
-  write(BOOKS_READ_KEY, remote);
+  const merged = applyMarks(text == null ? {} : JSON.parse(text), read(BOOKS_READ_PENDING_KEY, {}));
+  const changed = JSON.stringify(merged) !== JSON.stringify(getBooksRead());
+  write(BOOKS_READ_KEY, merged);
   return changed;
+}
+
+async function pushBooksRead() {
+  const pending = read(BOOKS_READ_PENDING_KEY, {});
+  if (!Object.keys(pending).length) return;
+  let merged;
+  await update('books-read.json', (text) => {
+    merged = applyMarks(text == null ? {} : JSON.parse(text), pending);
+    return JSON.stringify(merged, null, 2) + '\n';
+  }, 'update read books');
+  // keep marks made while pushing
+  const now = read(BOOKS_READ_PENDING_KEY, {});
+  for (const [id, day] of Object.entries(pending)) if (now[id] === day) delete now[id];
+  write(BOOKS_READ_PENDING_KEY, now);
+  write(BOOKS_READ_KEY, applyMarks(merged, now));
 }
 
 // --- read articles: { [itemId]: epochMs } ---
@@ -185,6 +219,13 @@ export function flush() {
 }
 
 async function doFlush() {
+  // read books first and on their own, so a failure elsewhere never holds them back
+  let booksError = null;
+  try {
+    await pushBooksRead();
+  } catch (e) {
+    booksError = e;
+  }
   // One file per month keeps each file small enough for the contents API.
   // The outbox is in time order, so each month is a prefix once earlier ones are sent.
   let outbox;
@@ -207,21 +248,12 @@ async function doFlush() {
       throw e;
     }
   }
-  while (read(BOOKS_READ_DIRTY_KEY, false)) {
-    write(BOOKS_READ_DIRTY_KEY, false);
-    const json = JSON.stringify(getBooksRead(), null, 2) + '\n';
-    try {
-      await update('books-read.json', () => json, 'update read books');
-    } catch (e) {
-      write(BOOKS_READ_DIRTY_KEY, true);
-      throw e;
-    }
-  }
   if (read(EXCLUDED_DIRTY_KEY, false)) {
     const json = JSON.stringify(getExcluded(), null, 2) + '\n';
     await update('excluded.json', () => json, 'update excluded feeds');
     write(EXCLUDED_DIRTY_KEY, false);
   }
+  if (booksError) throw booksError;
 }
 
 // Read a file the data repo's Actions published, e.g. "management/items.json".
