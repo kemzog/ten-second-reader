@@ -443,6 +443,7 @@ function message(text) {
   $('progress').textContent = '';
 }
 
+let shownKey = '';
 async function loadBooks() {
   let state = {};
   try {
@@ -472,10 +473,11 @@ async function loadBooks() {
   try {
     localStorage.setItem(PICKS_KEY, JSON.stringify(next));
   } catch {}
-  const ids = picks.map((p) => p.id).join();
+  // the order and the read marks: when neither changed, leave the reader where they are
+  const ids = picks.map((p) => p.id).join() + JSON.stringify(getBooksRead());
   $('updated').textContent = 'おすすめ';
-  // same picks as on screen: leave the reader where they are
-  if (ids === pages.map((p) => p.id).join()) return;
+  if (ids === shownKey) return;
+  shownKey = ids;
   pages = picks.map(asItem);
   idx = 0;
   build();
