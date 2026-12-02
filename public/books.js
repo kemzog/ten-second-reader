@@ -1,5 +1,5 @@
 // Books & papers from the curated list in the data repo (books.json): every recommended book
-// (about 30) each visit, followed by a few papers a day,
+// (about 30) each visit with a few papers a day, in an order that changes daily,
 // so the page stays a 10-second read. Pure functions here; flip.js renders them.
 export const PER_DAY = 3;
 
@@ -70,13 +70,24 @@ export function allBooks(items) {
   return newest > first ? [...out.filter((b) => b.addedAt === newest), ...out.filter((b) => b.addedAt !== newest)] : out;
 }
 
-// What the page shows: all the books (ones already read last), then today's papers.
-// Returns [items, nextState].
+// What the page shows, changing every day so the first pages are new:
+// books added in the last week, today's papers, then every other book starting at a different
+// place each day (three further on), and the books already read last. Returns [items, nextState].
+export const FRESH_DAYS = 7;
 export function arrange(items, state = {}, day = localDay(), readIds = {}) {
   const [papers, next] = pick(items.filter((i) => i.kind === 'paper'), state, day);
+  const today = Date.parse(`${day}T00:00:00Z`);
+  // the first batch of the list is never "new"
+  const first = items.reduce((m, b) => (b.addedAt && (!m || b.addedAt.slice(0, 10) < m) ? b.addedAt.slice(0, 10) : m), '');
+  const fresh = (b) => b.addedAt && b.addedAt.slice(0, 10) > first
+    && today - Date.parse(b.addedAt.slice(0, 10)) < FRESH_DAYS * 86400_000;
   const books = allBooks(items);
   const unread = books.filter((b) => !readIds[b.id]);
-  return [[...unread, ...books.filter((b) => readIds[b.id]), ...papers], next];
+  const newer = unread.filter(fresh);
+  const rest = unread.filter((b) => !fresh(b));
+  const shift = rest.length ? ((Math.floor(today / 86400_000) * PER_DAY) % rest.length) : 0;
+  const rotated = [...rest.slice(shift), ...rest.slice(0, shift)];
+  return [[...newer, ...papers, ...rotated, ...books.filter((b) => readIds[b.id])], next];
 }
 
 // The reader's pages are article-shaped; map a book onto that shape.

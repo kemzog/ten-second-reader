@@ -70,20 +70,27 @@ test('blurb drops sales lines and stops at a sentence end', () => {
   assert.equal(blurb(''), '');
 });
 
-test('arrange: every book with themes taken in turn, then three papers', () => {
+test('arrange: new books, today\'s papers, then every book from a place that moves daily', () => {
   const list = [
-    ...['a1', 'a2', 'a3'].map((id) => ({ id, kind: 'book', theme: 'a', addedAt: '2026-11-28' })),
-    ...['b1', 'b2'].map((id) => ({ id, kind: 'book', theme: 'b', addedAt: '2026-11-28' })),
-    ...['p1', 'p2', 'p3', 'p4'].map((id) => ({ id, kind: 'paper', theme: 'a', addedAt: '2026-11-28' })),
+    ...['a1', 'a2', 'a3'].map((id) => ({ id, kind: 'book', theme: 'a', addedAt: '2026-11-01' })),
+    ...['b1', 'b2'].map((id) => ({ id, kind: 'book', theme: 'b', addedAt: '2026-11-01' })),
+    ...['p1', 'p2', 'p3', 'p4'].map((id) => ({ id, kind: 'paper', theme: 'a', addedAt: '2026-11-01' })),
+    { id: 'n', kind: 'book', theme: 'b', addedAt: '2026-11-30T10:00:00Z' },
   ];
-  const [items] = arrange(list, {}, '2026-12-01');
-  assert.deepEqual(items.map((i) => i.id), ['a1', 'b1', 'a2', 'b2', 'a3', 'p1', 'p2', 'p3']);
-  const added = allBooks([...list, { id: 'n', kind: 'book', theme: 'b', addedAt: '2026-12-01' }]);
-  assert.equal(added[0].id, 'n');
+  const [d1] = arrange(list, {}, '2026-12-01');
+  const ids = d1.map((i) => i.id);
+  assert.equal(ids[0], 'n');
+  assert.deepEqual(ids.slice(1, 4), ['p1', 'p2', 'p3']);
+  assert.deepEqual([...ids.slice(4)].sort(), ['a1', 'a2', 'a3', 'b1', 'b2']);
+  const [d2] = arrange(list, {}, '2026-12-02');
+  assert.notEqual(d2[4].id, d1[4].id); // the books start somewhere else the next day
+  const [later] = arrange(list, {}, '2026-12-20');
+  assert.notEqual(later[0].id, 'n'); // no longer new after a week
+  assert.equal(allBooks(list).length, 6);
 });
 
 test('arrange puts books already read behind the unread ones', () => {
   const list = ['a', 'b', 'c'].map((id) => ({ id, kind: 'book', theme: 't', addedAt: '2026-11-28' }));
   const [items] = arrange(list, {}, '2026-12-01', { a: '2026-11-30' });
-  assert.deepEqual(items.map((i) => i.id), ['b', 'c', 'a']);
+  assert.equal(items.at(-1).id, 'a');
 });
