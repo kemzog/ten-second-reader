@@ -94,3 +94,14 @@ test('arrange puts books already read behind the unread ones', () => {
   const [items] = arrange(list, {}, '2026-12-01', { a: '2026-11-30' });
   assert.equal(items.at(-1).id, 'a');
 });
+
+test('arrange leaves out retired books and papers', () => {
+  const list = [
+    { id: 'old', kind: 'book', theme: 't', addedAt: '2026-11-28', retired: true },
+    { id: 'oldp', kind: 'paper', theme: 't', addedAt: '2026-11-28', retired: true },
+    { id: 'b', kind: 'book', theme: 't', addedAt: '2026-12-02' },
+    { id: 'p', kind: 'paper', theme: 't', addedAt: '2026-12-02' },
+  ];
+  const [items] = arrange(list, {}, '2026-12-02', { old: '2026-11-30' });
+  assert.deepEqual(items.map((i) => i.id), ['p', 'b']);
+});
