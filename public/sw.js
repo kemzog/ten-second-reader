@@ -1,4 +1,4 @@
-const CACHE = 'tsr-v38';
+const CACHE = 'tsr-v39';
 const SHELL = ['style.css', 'app.js', 'sync.js', 'claude.js', 'flip.js', 'flip.css', 'images.js', 'books.js', 'icon.svg'];
 
 self.addEventListener('install', (e) => {

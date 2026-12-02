@@ -74,7 +74,9 @@ export function allBooks(items) {
 // books added in the last week, today's papers, then every other book starting at a different
 // place each day (three further on), and the books already read last. Returns [items, nextState].
 export const FRESH_DAYS = 7;
-export function arrange(items, state = {}, day = localDay(), readIds = {}) {
+export function arrange(all, state = {}, day = localDay(), readIds = {}) {
+  // retired: already seen and swapped out for new picks, kept in the file only so curate won't re-add them
+  const items = all.filter((i) => !i.retired);
   const [papers, next] = pick(items.filter((i) => i.kind === 'paper'), state, day);
   const today = Date.parse(`${day}T00:00:00Z`);
   // the first batch of the list is never "new"
